@@ -46,6 +46,8 @@ class OtmB2bSeminar(models.Model):
         default=lambda self: self.env.company)
 
     checkin_time = fields.Datetime(string='Check In Time')
+    checkin_photo = fields.Image(string='Check-in Photo', max_width=1280, max_height=1280, attachment=True,
+                                 help='Live photo taken by the executive at check-in (mobile app).')
     checkout_time = fields.Datetime(string='Check Out Time')
     gps_latitude = fields.Float(string='GPS Latitude', digits=(16, 6))
     gps_longitude = fields.Float(string='GPS Longitude', digits=(16, 6))

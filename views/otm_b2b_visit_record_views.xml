@@ -42,6 +42,7 @@
                             <field name="user_id"/>
                             <field name="visit_date"/>
                             <field name="visit_purpose"/>
+                            <field name="checkin_photo" widget="image" options="{'size': [160, 160]}" readonly="1" invisible="not checkin_photo"/>
                             <field name="marketing_activity_type_id"/>
                             <!-- Picked from the institution's own contact directory - a
                                  contact logged on an earlier visit shows up again here on

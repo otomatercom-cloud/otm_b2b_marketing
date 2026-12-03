@@ -40,6 +40,7 @@
                                  only the Dashboard's Check In / Check Out should ever
                                  stamp these, so location is always captured alongside. -->
                             <field name="checkin_time" readonly="1"/>
+                            <field name="checkin_photo" widget="image" options="{'size': [160, 160]}" readonly="1"/>
                             <field name="checkout_time" readonly="1"/>
                             <field name="student_count"/>
                             <field name="faculty_count"/>

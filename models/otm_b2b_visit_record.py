@@ -30,6 +30,8 @@ class OtmB2bVisitRecord(models.Model):
                               default=fields.Date.context_today)
 
     checkin_time = fields.Datetime(string='Check In Time')
+    checkin_photo = fields.Image(string='Check-in Photo', max_width=1280, max_height=1280, attachment=True,
+                                 help='Live photo taken by the executive at check-in (mobile app).')
     checkout_time = fields.Datetime(string='Check Out Time')
     duration = fields.Float(string='Duration (Hours)', compute='_compute_duration', store=True)
 
