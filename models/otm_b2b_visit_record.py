@@ -36,6 +36,11 @@ class OtmB2bVisitRecord(models.Model):
     gps_latitude = fields.Float(string='GPS Latitude', digits=(16, 6))
     gps_longitude = fields.Float(string='GPS Longitude', digits=(16, 6))
     map_url = fields.Char(string='Map Link', compute='_compute_map_url')
+    visit_purpose = fields.Selection([
+        ('visit', 'Institution Visit'),
+        ('seminar', 'Seminar'),
+    ], string='Visit Purpose', tracking=True,
+        help='Chosen by the executive at check-in time (mobile app).')
 
     state = fields.Selection([
         ('draft', 'Draft'),

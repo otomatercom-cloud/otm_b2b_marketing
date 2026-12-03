@@ -41,6 +41,7 @@
                             <field name="visit_plan_id" readonly="1" invisible="not visit_plan_id"/>
                             <field name="user_id"/>
                             <field name="visit_date"/>
+                            <field name="visit_purpose"/>
                             <field name="marketing_activity_type_id"/>
                             <!-- Picked from the institution's own contact directory - a
                                  contact logged on an earlier visit shows up again here on
@@ -133,6 +134,7 @@
                 <field name="name"/>
                 <field name="visit_date"/>
                 <field name="institution_id"/>
+                <field name="visit_purpose" optional="show"/>
                 <field name="user_id"/>
                 <field name="marketing_activity_type_id"/>
                 <field name="duration" widget="float_time"/>
@@ -195,6 +197,7 @@
                 <group>
                     <filter string="Institution" name="groupby_institution" context="{'group_by': 'institution_id'}"/>
                     <filter string="Marketing Executive" name="groupby_user" context="{'group_by': 'user_id'}"/>
+                    <filter string="Visit Purpose" name="groupby_purpose" context="{'group_by': 'visit_purpose'}"/>
                     <filter string="Activity Type" name="groupby_activity" context="{'group_by': 'marketing_activity_type_id'}"/>
                     <filter string="Status" name="groupby_state" context="{'group_by': 'state'}"/>
                     <filter string="Visit Date" name="groupby_date" context="{'group_by': 'visit_date'}"/>

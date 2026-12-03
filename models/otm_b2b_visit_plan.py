@@ -131,7 +131,7 @@ class OtmB2bVisitPlan(models.Model):
             'context': context,
         }
 
-    def action_check_in(self, latitude=None, longitude=None):
+    def action_check_in(self, latitude=None, longitude=None, visit_purpose=None):
         """Officer has arrived at the institution: create the Visit
         Record, stamp check-in time, and move the plan to 'Checked In'.
         The visit is completed later via Check Out / the Complete Visit
@@ -147,6 +147,8 @@ class OtmB2bVisitPlan(models.Model):
             'company_id': self.company_id.id,
             'checkin_time': fields.Datetime.now(),
         }
+        if visit_purpose in ('visit', 'seminar'):
+            vals['visit_purpose'] = visit_purpose
         if latitude is not None and longitude is not None:
             vals['gps_latitude'] = latitude
             vals['gps_longitude'] = longitude
