@@ -138,6 +138,8 @@
                 <field name="visit_purpose" optional="show"/>
                 <field name="user_id"/>
                 <field name="marketing_activity_type_id"/>
+                <field name="checkin_time" optional="show"/>
+                <field name="checkout_time" optional="show"/>
                 <field name="duration" widget="float_time"/>
                 <field name="map_url" widget="url" string="Map" optional="hide"
                        groups="otm_b2b_marketing.group_otm_b2b_marketing_head"/>
