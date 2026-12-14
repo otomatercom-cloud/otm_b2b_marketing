@@ -308,13 +308,26 @@
         .o_b2b_leg { padding:8px 0; border-bottom:1px solid #eee; font-size:14px; display:flex; justify-content:space-between; }
         .o_b2b_modes label { display:inline-block; margin-right:16px; font-weight:normal; }
         .o_b2b_modes input { width:auto; }
+        .otm_banner { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; border-radius:8px; font-size:13px; margin-bottom:12px; }
+        .otm_banner.on { background:#e8f5e9; color:#1b5e20; } .otm_banner.off { background:#fff3e0; color:#e65100; }
+        .otm_banner a.otm_sync_btn { background:#714B67; color:#fff; padding:6px 12px; border-radius:6px; text-decoration:none; font-weight:600; display:none; }
+        .otm_msg { display:none; padding:10px 12px; border-radius:8px; font-size:13px; margin-bottom:12px; }
+        .otm_msg.ok { background:#e8f5e9; color:#1b5e20; } .otm_msg.warn { background:#fff3e0; color:#e65100; } .otm_msg.err { background:#fdecea; color:#b3261e; }
+        .otm_q { font-size:12px; padding:4px 0; color:#6c757d; } .otm_q.failed { color:#b3261e; }
     </style>
 </head>
-<body>
+<body t-att-data-trip-id="str(trip.id)" t-attf-data-sync-url="/b2b/trip/#{trip.id}/#{trip.access_token}/sync" t-att-data-offline="'1' if offline_on else '0'">
     <div class="o_b2b_wrap">
         <div class="o_b2b_card">
             <p class="o_b2b_title">Day trip - <t t-esc="trip.trip_date"/></p>
             <p class="o_b2b_sub"><t t-esc="trip.user_id.name"/> - started at meter <t t-esc="'%.1f' % trip.start_meter"/></p>
+            <div id="otm_sync_banner" class="otm_banner on">
+                <span class="otm_state">Online</span>
+                <a href="#" class="otm_sync_btn">Sync Now</a>
+            </div>
+            <div id="otm_sync_msg" class="otm_msg"></div>
+            <div id="otm_sync_list"></div>
+            <div t-if="notice" class="otm_msg ok" style="display:block"><t t-esc="notice"/></div>
             <div t-if="error" class="o_b2b_err"><t t-esc="error"/></div>
             <div class="o_b2b_stat">
                 <div><b><t t-esc="'%.1f' % trip.total_km"/></b>KM</div>
@@ -328,7 +341,27 @@
                 </div>
             </t>
             <t t-if="trip.state == 'in_progress'">
-                <form t-attf-action="/b2b/trip/#{trip.id}/#{trip.access_token}/stop" method="post">
+                <form t-if="checkout_plans" t-attf-action="/b2b/trip/#{trip.id}/#{trip.access_token}/checkout"
+                      method="post" data-otm-action="checkout">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <label>College check-out</label>
+                    <select name="visit_plan_id" required="required">
+                        <t t-foreach="checkout_plans" t-as="plan">
+                            <option t-att-value="plan.id"><t t-esc="plan.institution_id.name"/></option>
+                        </t>
+                    </select>
+                    <t t-if="checkout_km_on">
+                        <div class="o_b2b_modes" style="margin-top:12px">
+                            <label><input type="radio" name="entry_mode" value="meter" checked="checked"/> Meter reading</label>
+                            <label t-if="manual_km_on"><input type="radio" name="entry_mode" value="km"/> Enter KM</label>
+                        </div>
+                        <input type="number" step="0.1" inputmode="decimal" name="meter_reading" placeholder="Meter reading"/>
+                        <input t-if="manual_km_on" type="number" step="0.1" inputmode="decimal" name="manual_km" placeholder="or KM from last stop" style="margin-top:8px"/>
+                    </t>
+                    <p t-else="" class="o_b2b_sub" style="margin-top:8px">No KM needed now - enter the final KM when you return home.</p>
+                    <button type="submit">Check Out</button>
+                </form>
+                <form t-attf-action="/b2b/trip/#{trip.id}/#{trip.access_token}/stop" method="post" data-otm-action="stop">
                     <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                     <label>Reached a stop</label>
                     <select name="visit_plan_id">
@@ -341,24 +374,26 @@
                     <input type="text" name="location_name" t-att-value="values.get('location_name', '')"/>
                     <div class="o_b2b_modes">
                         <label><input type="radio" name="entry_mode" value="meter" checked="checked"/> Meter reading</label>
-                        <label><input type="radio" name="entry_mode" value="km"/> Enter KM</label>
+                        <label t-if="manual_km_on"><input type="radio" name="entry_mode" value="km"/> Enter KM</label>
                     </div>
                     <label>Meter reading (now)</label>
                     <input type="number" step="0.1" inputmode="decimal" name="meter_reading"/>
+                    <t t-if="manual_km_on">
                     <label>OR KM travelled from last stop</label>
                     <input type="number" step="0.1" inputmode="decimal" name="manual_km"/>
+                    </t>
                     <button type="submit">Add Stop</button>
                 </form>
-                <form t-attf-action="/b2b/trip/#{trip.id}/#{trip.access_token}/finish" method="post">
+                <form t-attf-action="/b2b/trip/#{trip.id}/#{trip.access_token}/finish" method="post" data-otm-action="finish">
                     <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                     <label>Reached home</label>
                     <div class="o_b2b_modes">
                         <label><input type="radio" name="entry_mode" value="meter" checked="checked"/> Meter reading</label>
-                        <label><input type="radio" name="entry_mode" value="km"/> Enter KM</label>
+                        <label t-if="manual_km_on"><input type="radio" name="entry_mode" value="km"/> Enter KM</label>
                     </div>
-                    <input type="number" step="0.1" inputmode="decimal" name="meter_reading" placeholder="Meter reading"/>
-                    <input type="number" step="0.1" inputmode="decimal" name="manual_km" placeholder="or KM from last stop" style="margin-top:8px"/>
-                    <button type="submit" style="background:#28a745">Return Home &amp; Complete Day</button>
+                    <input type="number" step="0.1" inputmode="decimal" name="meter_reading" placeholder="Final meter reading"/>
+                    <input t-if="manual_km_on" type="number" step="0.1" inputmode="decimal" name="manual_km" placeholder="or KM from last stop" style="margin-top:8px"/>
+                    <button type="submit" style="background:#28a745">Return Home &amp; Submit KM</button>
                 </form>
             </t>
             <div t-else="" class="o_b2b_done">
@@ -368,6 +403,7 @@
             </div>
         </div>
     </div>
+    <script src="/otm_b2b_marketing/static/trip/trip_offline.js" defer="defer"></script>
 </body>
 </html>
     </template>

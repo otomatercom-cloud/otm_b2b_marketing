@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 from odoo import api, fields, models, _
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
-from ..models.otm_b2b_day_trip import KM_RATE_PARAM
+from ..models.otm_b2b_day_trip import (
+    CHECKOUT_KM_PARAM, KM_RATE_PARAM, MANUAL_KM_PARAM, OFFLINE_KM_PARAM, km_flag)
 
 
 class OtmB2bDayTripStartWizard(models.TransientModel):
@@ -58,6 +59,18 @@ class OtmB2bDayTripStopWizard(models.TransientModel):
                                   string='Entry', default='meter', required=True)
     meter_reading = fields.Float(string='Meter Reading', digits=(12, 1))
     manual_km = fields.Float(string='KM Travelled', digits=(12, 1))
+    km_entry_on = fields.Boolean(compute='_compute_km_entry_on')
+    manual_km_on = fields.Boolean(compute='_compute_km_entry_on')
+
+    @api.depends('line_type')
+    def _compute_km_entry_on(self):
+        checkout_on = km_flag(self.env, CHECKOUT_KM_PARAM)
+        manual_on = km_flag(self.env, MANUAL_KM_PARAM)
+        for rec in self:
+            # KM at a college is only asked while the setting is ON; other
+            # stops (e.g. "Other stop") always carry their KM.
+            rec.km_entry_on = checkout_on or rec.line_type != 'visit'
+            rec.manual_km_on = manual_on
 
     @api.onchange('trip_id')
     def _onchange_trip_id(self):
@@ -89,10 +102,26 @@ class OtmB2bDayTripStopWizard(models.TransientModel):
             raise UserError(_('This trip is not in progress.'))
         if not (self.location_name or self.institution_id):
             raise UserError(_('Enter the location or choose an institution.'))
-        if self.entry_mode == 'meter' and self.meter_reading < trip.end_meter:
-            raise UserError(_('Meter reading cannot be lower than the last reading (%.1f).') % trip.end_meter)
+        if self.line_type == 'visit' and self.visit_plan_id:
+            # College check-out: recorded even when KM entry is switched off
+            # (the stop/KM line is added only when the setting is ON).
+            if trip.line_ids.filtered(lambda l: l.visit_plan_id == self.visit_plan_id and l.line_type == 'visit'):
+                raise UserError(_('%s is already recorded on this trip.') % self.visit_plan_id.institution_id.name)
+            if not km_flag(self.env, CHECKOUT_KM_PARAM):
+                trip._college_checkout(self.visit_plan_id, source='backend')
+                return {'type': 'ir.actions.act_window_close'}
+        err = trip._leg_error(self.entry_mode, self.meter_reading, self.manual_km)
+        if err:
+            raise UserError(err)
         if self.entry_mode == 'km' and self.manual_km <= 0:
             raise UserError(_('Enter the km travelled.'))
+        if self.line_type == 'visit' and self.visit_plan_id:
+            res = trip._college_checkout(
+                self.visit_plan_id, source='backend', entry_mode=self.entry_mode,
+                meter_reading=self.meter_reading, manual_km=self.manual_km)
+            if res.get('km_error'):
+                raise UserError(res['km_error'])
+            return {'type': 'ir.actions.act_window_close'}
         trip._add_line({
             'line_type': self.line_type,
             'institution_id': self.institution_id.id,
@@ -130,10 +159,9 @@ class OtmB2bDayTripFinishWizard(models.TransientModel):
         trip = self.trip_id
         if trip.state != 'in_progress':
             raise UserError(_('This trip is not in progress.'))
-        if self.entry_mode == 'meter' and self.meter_reading < trip.end_meter:
-            raise UserError(_('Meter reading cannot be lower than the last reading (%.1f).') % trip.end_meter)
-        if self.entry_mode == 'km' and self.manual_km < 0:
-            raise UserError(_('KM cannot be negative.'))
+        err = trip._leg_error(self.entry_mode, self.meter_reading, self.manual_km)
+        if err:
+            raise UserError(err)
         trip._finish({
             'entry_mode': self.entry_mode,
             'meter_reading': self.meter_reading,
@@ -146,20 +174,45 @@ class OtmB2bDayTripFinishWizard(models.TransientModel):
 
 
 class OtmB2bTravelSettingsWizard(models.TransientModel):
-    """Marketing Head sets the per-km amount (small dedicated wizard rather
-    than res.config.settings, see ODOO19_RULES.md on settings-view xpaths)."""
+    """Marketing Head sets the per-km amount and the KM workflow switches
+    (small dedicated wizard rather than res.config.settings, see
+    ODOO19_RULES.md on settings-view xpaths). All values live in
+    ir.config_parameter; a missing parameter means ON."""
     _name = 'otm.b2b.travel.settings.wizard'
     _description = 'Travel Settings'
 
     rate_per_km = fields.Float(string='Amount per KM', digits=(16, 2))
+    enable_checkout_km_entry = fields.Boolean(
+        string='KM Entry at College Check-out',
+        help='ON: the employee enters the meter reading / KM when checking out of each college.\n'
+             'OFF: college check-out needs no KM at all; the employee enters the final KM only at '
+             '"Return Home & Submit KM". Check-out is never blocked either way.')
+    allow_manual_km = fields.Boolean(
+        string='Allow Manual KM Entry',
+        help='ON: the employee may type the KM travelled instead of a meter reading.\n'
+             'OFF: only meter readings are accepted.')
+    enable_offline_km_queue = fields.Boolean(
+        string='Enable Offline KM Queue',
+        help='ON: in the mobile page, check-outs and KM entries made without internet are kept on the '
+             'phone and synced automatically when the connection returns.\n'
+             'OFF: entries need an internet connection and nothing is stored on the phone.')
 
     @api.model
     def default_get(self, fields_list):
         res = super().default_get(fields_list)
         res['rate_per_km'] = float(self.env['ir.config_parameter'].sudo().get_param(KM_RATE_PARAM, '0') or 0)
+        res['enable_checkout_km_entry'] = km_flag(self.env, CHECKOUT_KM_PARAM)
+        res['allow_manual_km'] = km_flag(self.env, MANUAL_KM_PARAM)
+        res['enable_offline_km_queue'] = km_flag(self.env, OFFLINE_KM_PARAM)
         return res
 
     def action_save(self):
         self.ensure_one()
-        self.env['ir.config_parameter'].sudo().set_param(KM_RATE_PARAM, str(self.rate_per_km))
+        if not (self.env.is_admin() or self.env.user.has_group('otm_b2b_marketing.group_otm_b2b_marketing_manager')):
+            raise AccessError(_('Only a Marketing Manager or an administrator can change travel settings.'))
+        params = self.env['ir.config_parameter'].sudo()
+        params.set_param(KM_RATE_PARAM, str(self.rate_per_km))
+        params.set_param(CHECKOUT_KM_PARAM, 'True' if self.enable_checkout_km_entry else 'False')
+        params.set_param(MANUAL_KM_PARAM, 'True' if self.allow_manual_km else 'False')
+        params.set_param(OFFLINE_KM_PARAM, 'True' if self.enable_offline_km_queue else 'False')
         return {'type': 'ir.actions.act_window_close'}

@@ -1,10 +1,21 @@
 # -*- coding: utf-8 -*-
+import math
 import uuid
 
 from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
 
 KM_RATE_PARAM = 'otm_b2b_marketing.km_rate'
+# Travel feature switches. Missing parameter == ON, so behaviour of existing
+# installs does not change until a Manager switches something off.
+CHECKOUT_KM_PARAM = 'otm_b2b_marketing.enable_checkout_km_entry'
+MANUAL_KM_PARAM = 'otm_b2b_marketing.allow_manual_km'
+OFFLINE_KM_PARAM = 'otm_b2b_marketing.enable_offline_km_queue'
+
+
+def km_flag(env, param):
+    return (env['ir.config_parameter'].sudo().get_param(param, 'True') or 'True') \
+        not in ('False', 'false', '0')
 
 
 class OtmB2bDayTrip(models.Model):
@@ -50,6 +61,8 @@ class OtmB2bDayTrip(models.Model):
     currency_id = fields.Many2one(related='company_id.currency_id', string='Currency')
     access_token = fields.Char(copy=False, readonly=True, default=lambda self: uuid.uuid4().hex)
     portal_url = fields.Char(string='Mobile Link', compute='_compute_portal_url')
+    log_ids = fields.One2many('otm.b2b.day.trip.log', 'trip_id', string='Audit / Sync History',
+                              readonly=True, copy=False)
 
     @api.depends('user_id', 'trip_date')
     def _compute_name(self):
@@ -64,13 +77,22 @@ class OtmB2bDayTrip(models.Model):
                 if isinstance(rec.id, int) and rec.access_token else False)
 
     @api.depends('start_meter', 'rate_per_km', 'line_ids.km', 'line_ids.meter_after', 'line_ids.line_type',
-                 'line_ids.sequence')
+                 'line_ids.sequence', 'line_ids.visit_plan_id', 'line_ids.institution_id',
+                 'log_ids.action', 'log_ids.visit_plan_id')
     def _compute_totals(self):
         for rec in self:
             lines = rec.line_ids.sorted(key=lambda l: (l.sequence, l.id))
             rec.total_km = sum(lines.mapped('km'))
             rec.end_meter = lines[-1].meter_after if lines else rec.start_meter
-            rec.visit_count = len(lines.filtered(lambda l: l.line_type == 'visit'))
+            # A college counts once whether it has a KM stop, a check-out
+            # log (KM entry switched off) or both.
+            keys = set()
+            for l in lines.filtered(lambda l: l.line_type == 'visit'):
+                keys.add(('p', l.visit_plan_id.id) if l.visit_plan_id else
+                         ('i', l.institution_id.id) if l.institution_id else ('l', l.id))
+            for lg in rec.log_ids.filtered(lambda g: g.action == 'checkout'):
+                keys.add(('p', lg.visit_plan_id.id) if lg.visit_plan_id else ('g', lg.id))
+            rec.visit_count = len(keys)
             rec.stop_count = len(lines)
             rec.amount = rec.total_km * rec.rate_per_km
 
@@ -115,20 +137,165 @@ class OtmB2bDayTrip(models.Model):
             'context': {'default_trip_id': self.id},
         }
 
-    def _add_line(self, vals):
-        """Append a stop after the current last one."""
+    # ---- settings -------------------------------------------------
+    def _km_flag(self, param):
+        return km_flag(self.env, param)
+
+    def _leg_error(self, mode, meter=None, manual=None):
+        """Server-side validation of one meter/km entry. Returns an error
+        message or None. The stored km is always recomputed from these raw
+        inputs (never trusted from the client)."""
         self.ensure_one()
+        last = self.end_meter or self.start_meter
+        if mode == 'meter':
+            if meter is None or not math.isfinite(meter):
+                return _('Enter the meter reading.')
+            if meter < last:
+                return _('Meter reading cannot be less than the last reading (%.1f).') % last
+            return None
+        if not self._km_flag(MANUAL_KM_PARAM):
+            return _('Manual KM entry is switched off. Please enter the meter reading.')
+        if manual is None or not math.isfinite(manual) or manual < 0:
+            return _('Enter the kilometres travelled (cannot be negative).')
+        return None
+
+    def _add_line(self, vals):
+        """Append a stop after the current last one. Idempotent: the same
+        client_uuid, or a second KM stop for the same visit plan, returns the
+        existing stop instead of creating a duplicate."""
+        self.ensure_one()
+        Line = self.env['otm.b2b.day.trip.line']
+        if vals.get('client_uuid'):
+            existing = Line.sudo().search(
+                [('trip_id', '=', self.id), ('client_uuid', '=', vals['client_uuid'])], limit=1)
+            if existing:
+                return existing
+        if vals.get('visit_plan_id') and vals.get('line_type', 'visit') == 'visit':
+            existing = self.line_ids.filtered(
+                lambda l: l.visit_plan_id.id == vals['visit_plan_id'] and l.line_type == 'visit')[:1]
+            if existing:
+                return existing
         last = self.line_ids.sorted(key=lambda l: (l.sequence, l.id))[-1:]
         vals = dict(vals, trip_id=self.id, sequence=(last.sequence + 10) if last else 10)
-        return self.env['otm.b2b.day.trip.line'].create(vals)
+        vals.setdefault('submitted_by_id', self.env.uid)
+        return Line.create(vals)
 
     def _finish(self, vals):
         self.ensure_one()
+        if vals.get('client_uuid'):
+            existing = self.env['otm.b2b.day.trip.line'].sudo().search(
+                [('trip_id', '=', self.id), ('client_uuid', '=', vals['client_uuid'])], limit=1)
+            if existing:
+                return
         vals = dict(vals, line_type='home', location_name=vals.get('location_name') or _('Home'))
         self._add_line(vals)
         self.write({'state': 'completed', 'end_time': fields.Datetime.now()})
         self.message_post(body=_('Day completed: %(km).1f km, %(visits)s visits, amount %(amt).2f',
                                  km=self.total_km, visits=self.visit_count, amt=self.amount))
+
+    def _log(self, action, **vals):
+        self.ensure_one()
+        vals.setdefault('submitted_by_id', self.env.uid)
+        return self.env['otm.b2b.day.trip.log'].sudo().create(dict(vals, trip_id=self.id, action=action))
+
+    def _college_checkout(self, plan, client_uuid=None, event_time=None, latitude=None, longitude=None,
+                          accuracy=None, source='backend', is_offline=False, entry_mode=None,
+                          meter_reading=None, manual_km=None, submitter=None):
+        """Activity A (college check-out) + optional B (travel KM).
+
+        The check-out is ALWAYS recorded first and never depends on KM: a
+        missing, disabled or invalid KM entry only produces `km_error`.
+        Safe to call repeatedly - nothing is duplicated."""
+        self.ensure_one()
+        Log = self.env['otm.b2b.day.trip.log'].sudo()
+        result = {'status': 'saved', 'km_saved': False, 'km_error': None}
+        submitter = submitter or self.env.user
+        if client_uuid and Log.search_count([('trip_id', '=', self.id), ('client_uuid', '=', client_uuid),
+                                              ('action', 'in', ('checkout', 'duplicate'))]):
+            result['status'] = 'duplicate'
+            return result
+        when = event_time or fields.Datetime.now()
+        common = dict(source=source, is_offline=is_offline, submitted_by_id=submitter.id,
+                      latitude=latitude, longitude=longitude, accuracy=accuracy, event_time=when)
+
+        visit = plan.visit_record_id.sudo()
+        if visit and not visit.checkout_time:
+            visit.action_check_out(latitude=latitude, longitude=longitude, when=when)
+        already = Log.search([('trip_id', '=', self.id), ('action', '=', 'checkout'),
+                              ('visit_plan_id', '=', plan.id)], limit=1)
+        if not already:
+            self._log('checkout', client_uuid=client_uuid, visit_plan_id=plan.id,
+                      institution_id=plan.institution_id.id, visit_record_id=visit.id or False,
+                      meter_reading=meter_reading or 0.0, manual_km=manual_km or 0.0, **common)
+        elif client_uuid:
+            self._log('duplicate', client_uuid=client_uuid, visit_plan_id=plan.id,
+                      institution_id=plan.institution_id.id,
+                      note=_('Repeat check-out ignored (already recorded).'), **common)
+
+        has_km = (entry_mode == 'meter' and meter_reading is not None) or \
+                 (entry_mode == 'km' and manual_km is not None)
+        if self._km_flag(CHECKOUT_KM_PARAM) and has_km:
+            if self.state != 'in_progress':
+                result['km_error'] = _('The trip is already completed - KM not added.')
+            elif self.line_ids.filtered(lambda l: l.visit_plan_id == plan and l.line_type == 'visit'):
+                result['km_saved'] = True  # KM for this college already recorded: no duplicate
+            else:
+                err = self._leg_error(entry_mode, meter_reading, manual_km)
+                if err:
+                    result['km_error'] = err
+                    self._log('rejected', client_uuid=client_uuid and client_uuid + '-km', visit_plan_id=plan.id,
+                              institution_id=plan.institution_id.id, note=err,
+                              meter_reading=meter_reading or 0.0, manual_km=manual_km or 0.0, **common)
+                else:
+                    self._add_line({
+                        'line_type': 'visit', 'visit_plan_id': plan.id,
+                        'institution_id': plan.institution_id.id,
+                        'location_name': plan.institution_id.name,
+                        'entry_mode': entry_mode, 'meter_reading': meter_reading or 0.0,
+                        'manual_km': manual_km or 0.0, 'time': when, 'source': source,
+                        'is_offline': is_offline, 'submitted_by_id': submitter.id,
+                        'latitude': latitude, 'longitude': longitude, 'accuracy': accuracy,
+                        'client_uuid': client_uuid,
+                    })
+                    result['km_saved'] = True
+        return result
+
+
+class OtmB2bDayTripLog(models.Model):
+    """Immutable audit trail of check-outs, repeats and rejected entries
+    (including those that arrived late from an offline queue)."""
+    _name = 'otm.b2b.day.trip.log'
+    _description = 'B2B Day Trip Audit Log'
+    _order = 'id desc'
+
+    trip_id = fields.Many2one('otm.b2b.day.trip', required=True, ondelete='cascade', index=True)
+    action = fields.Selection([
+        ('checkout', 'College Check-out'),
+        ('duplicate', 'Duplicate Ignored'),
+        ('rejected', 'Rejected'),
+    ], required=True)
+    client_uuid = fields.Char(string='Client UUID', index=True)
+    event_time = fields.Datetime(string='Event Time (original)')
+    received_at = fields.Datetime(string='Received At', default=fields.Datetime.now, readonly=True)
+    source = fields.Selection([
+        ('backend', 'Odoo Backend'), ('portal', 'Mobile Portal'), ('mobile_app', 'Mobile App')],
+        default='backend')
+    is_offline = fields.Boolean(string='Synced from Offline Queue')
+    submitted_by_id = fields.Many2one('res.users', string='Submitted By')
+    institution_id = fields.Many2one('otm.b2b.institution', string='Institution')
+    visit_plan_id = fields.Many2one('otm.b2b.visit.plan', string='Visit Plan')
+    visit_record_id = fields.Many2one('otm.b2b.visit.record', string='Visit Record')
+    latitude = fields.Float(digits=(10, 6))
+    longitude = fields.Float(digits=(10, 6))
+    accuracy = fields.Float(string='GPS Accuracy (m)', digits=(10, 1))
+    meter_reading = fields.Float(digits=(12, 1))
+    manual_km = fields.Float(digits=(12, 1))
+    note = fields.Char()
+
+    _sql_constraints = [
+        ('trip_uuid_uniq', 'unique(trip_id, client_uuid)',
+         'This submission was already received.'),
+    ]
 
 
 class OtmB2bDayTripLine(models.Model):
@@ -157,6 +324,23 @@ class OtmB2bDayTripLine(models.Model):
     meter_after = fields.Float(string='Meter After', digits=(12, 1), compute='_compute_km', store=True)
     user_id = fields.Many2one(related='trip_id.user_id', store=True, string='Executive')
     trip_date = fields.Date(related='trip_id.trip_date', store=True)
+    # ---- audit (who / when / from where) ----
+    client_uuid = fields.Char(string='Client UUID', index=True, copy=False, readonly=True,
+                              help='Generated on the phone; the same submission can never create two stops.')
+    source = fields.Selection([
+        ('backend', 'Odoo Backend'), ('portal', 'Mobile Portal'), ('mobile_app', 'Mobile App')],
+        string='Source', default='backend')
+    is_offline = fields.Boolean(string='Synced from Offline Queue')
+    submitted_by_id = fields.Many2one('res.users', string='Submitted By', readonly=True)
+    latitude = fields.Float(digits=(10, 6))
+    longitude = fields.Float(digits=(10, 6))
+    accuracy = fields.Float(string='GPS Accuracy (m)', digits=(10, 1))
+    received_at = fields.Datetime(string='Received At', default=fields.Datetime.now, readonly=True,
+                                  help='When the server got it. "Reached At" keeps the original event time.')
+
+    _sql_constraints = [
+        ('trip_uuid_uniq', 'unique(trip_id, client_uuid)', 'This entry was already submitted.'),
+    ]
 
     @api.depends('entry_mode', 'meter_reading', 'manual_km', 'sequence',
                  'trip_id.start_meter', 'trip_id.line_ids.entry_mode', 'trip_id.line_ids.meter_reading',
@@ -184,6 +368,8 @@ class OtmB2bDayTripLine(models.Model):
     @api.constrains('km', 'entry_mode')
     def _check_km(self):
         for line in self:
+            if line.entry_mode == 'km' and line.manual_km < 0:
+                raise ValidationError(_('KM cannot be negative.'))
             if line.km < 0:
                 raise ValidationError(_(
                     'Stop "%(loc)s": the meter reading is lower than the previous reading '

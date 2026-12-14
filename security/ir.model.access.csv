@@ -58,3 +58,5 @@ access_otm_b2b_day_trip_start_wizard,otm.b2b.day.trip.start.wizard,model_otm_b2b
 access_otm_b2b_day_trip_stop_wizard,otm.b2b.day.trip.stop.wizard,model_otm_b2b_day_trip_stop_wizard,group_otm_b2b_marketing_executive,1,1,1,1
 access_otm_b2b_day_trip_finish_wizard,otm.b2b.day.trip.finish.wizard,model_otm_b2b_day_trip_finish_wizard,group_otm_b2b_marketing_executive,1,1,1,1
 access_otm_b2b_travel_settings_wizard,otm.b2b.travel.settings.wizard,model_otm_b2b_travel_settings_wizard,group_otm_b2b_marketing_head,1,1,1,1
+access_otm_b2b_day_trip_log_exec,otm.b2b.day.trip.log.exec,model_otm_b2b_day_trip_log,group_otm_b2b_marketing_executive,1,0,0,0
+access_otm_b2b_day_trip_log_manager,otm.b2b.day.trip.log.manager,model_otm_b2b_day_trip_log,group_otm_b2b_marketing_manager,1,0,0,0

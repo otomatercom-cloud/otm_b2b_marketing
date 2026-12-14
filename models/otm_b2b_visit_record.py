@@ -205,11 +205,11 @@ class OtmB2bVisitRecord(models.Model):
             raise ValidationError(_('This visit is already checked in.'))
         self.write({'checkin_time': fields.Datetime.now()})
 
-    def action_check_out(self, latitude=None, longitude=None):
+    def action_check_out(self, latitude=None, longitude=None, when=None):
         # Idempotent: a double tap / retry must not fail or overwrite the
         # first check-out time, and nothing after the write may block it.
         pending = self.filtered(lambda v: not v.checkout_time)
-        pending.write({'checkout_time': fields.Datetime.now()})
+        pending.write({'checkout_time': when or fields.Datetime.now()})
         for visit in pending:
             # Fallback capture: check-in's GPS attempt is the primary one
             # (most relevant to "where did the visit happen"), but if that

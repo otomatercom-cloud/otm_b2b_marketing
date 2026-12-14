@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- noupdate: a Manager's choice is never overwritten by a module upgrade.
+         Default ON = behaviour identical to before this feature. -->
+    <data noupdate="1">
+        <record id="param_enable_checkout_km_entry" model="ir.config_parameter">
+            <field name="key">otm_b2b_marketing.enable_checkout_km_entry</field>
+            <field name="value">True</field>
+        </record>
+        <record id="param_allow_manual_km" model="ir.config_parameter">
+            <field name="key">otm_b2b_marketing.allow_manual_km</field>
+            <field name="value">True</field>
+        </record>
+        <record id="param_enable_offline_km_queue" model="ir.config_parameter">
+            <field name="key">otm_b2b_marketing.enable_offline_km_queue</field>
+            <field name="value">True</field>
+        </record>
+    </data>
+</odoo>

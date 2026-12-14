@@ -59,7 +59,48 @@
                                     <field name="manual_km" readonly="entry_mode != 'km'"/>
                                     <field name="km" sum="Total KM"/>
                                     <field name="meter_after" optional="show"/>
-                                    <field name="time" optional="show"/>
+                                    <field name="time" optional="show" string="Reached At (event)"/>
+                                    <field name="source" optional="hide"/>
+                                    <field name="is_offline" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Audit &amp; GPS" name="audit"
+                              groups="otm_b2b_marketing.group_otm_b2b_marketing_manager">
+                            <separator string="Entries (who / when / where)"/>
+                            <field name="line_ids" readonly="1">
+                                <list>
+                                    <field name="location_name"/>
+                                    <field name="entry_mode"/>
+                                    <field name="meter_reading"/>
+                                    <field name="manual_km"/>
+                                    <field name="km"/>
+                                    <field name="time" string="Event Time"/>
+                                    <field name="received_at"/>
+                                    <field name="submitted_by_id"/>
+                                    <field name="source"/>
+                                    <field name="is_offline" string="Offline Sync"/>
+                                    <field name="latitude"/>
+                                    <field name="longitude"/>
+                                    <field name="accuracy"/>
+                                    <field name="client_uuid" optional="hide"/>
+                                </list>
+                            </field>
+                            <separator string="College check-outs &amp; sync history"/>
+                            <field name="log_ids" readonly="1">
+                                <list>
+                                    <field name="action"/>
+                                    <field name="institution_id"/>
+                                    <field name="event_time"/>
+                                    <field name="received_at"/>
+                                    <field name="submitted_by_id"/>
+                                    <field name="source"/>
+                                    <field name="is_offline" string="Offline Sync"/>
+                                    <field name="latitude"/>
+                                    <field name="longitude"/>
+                                    <field name="accuracy"/>
+                                    <field name="visit_record_id" optional="hide"/>
+                                    <field name="note"/>
                                 </list>
                             </field>
                         </page>
@@ -179,9 +220,15 @@
                            options="{'no_create': True}"/>
                     <field name="institution_id" invisible="line_type != 'visit'" options="{'no_create': True}"/>
                     <field name="location_name"/>
-                    <field name="entry_mode" widget="radio" options="{'horizontal': true}"/>
-                    <field name="meter_reading" invisible="entry_mode != 'meter'"/>
-                    <field name="manual_km" invisible="entry_mode != 'km'"/>
+                    <field name="km_entry_on" invisible="1"/>
+                    <field name="manual_km_on" invisible="1"/>
+                    <div colspan="2" class="text-muted" invisible="km_entry_on">
+                        KM entry at college check-out is switched off: just check out. The final KM is
+                        entered at "Return Home".
+                    </div>
+                    <field name="entry_mode" widget="radio" options="{'horizontal': true}" invisible="not km_entry_on"/>
+                    <field name="meter_reading" invisible="not km_entry_on or entry_mode != 'meter'"/>
+                    <field name="manual_km" invisible="not km_entry_on or entry_mode != 'km'"/>
                 </group>
                 <footer>
                     <button name="action_add" type="object" string="Add Stop" class="btn-primary"/>
@@ -218,9 +265,13 @@
             <form string="Travel Settings">
                 <group>
                     <field name="rate_per_km"/>
+                    <field name="enable_checkout_km_entry"/>
+                    <field name="allow_manual_km"/>
+                    <field name="enable_offline_km_queue"/>
                 </group>
                 <div class="text-muted">
-                    New trips use this amount per km. Trips already started or completed keep the rate
+                    Each switch is ON by default (existing behaviour). Check-out from a college is never
+                    blocked by KM or internet. New trips use this amount per km. Trips already started or completed keep the rate
                     they started with (Managers can still adjust a trip's rate on the trip itself).
                 </div>
                 <footer>
