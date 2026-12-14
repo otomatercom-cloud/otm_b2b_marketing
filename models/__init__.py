@@ -17,4 +17,5 @@ from . import otm_b2b_seminar_plan
 from . import otm_b2b_mou
 from . import otm_b2b_telegram
 from . import otm_b2b_stream
+from . import otm_b2b_vehicle_type
 from . import otm_b2b_day_trip

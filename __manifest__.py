@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'B2B Marketing - Logic School Of Management',
-    'version': '19.0.1.0.5',
+    'version': '19.0.1.0.6',
     'category': 'Marketing',
     'summary': 'B2B institutional marketing, visit tracking and lead management for '
                'educational institutions',
@@ -46,6 +46,7 @@ Features
         'data/otm_b2b_telegram_template_data.xml',
         'data/otm_b2b_cron_data.xml',
         'data/otm_b2b_travel_params.xml',
+        'data/otm_b2b_vehicle_data.xml',
         # wizard
         'wizard/otm_b2b_assign_manager_wizard_views.xml',
         'wizard/otm_b2b_visit_complete_wizard_views.xml',

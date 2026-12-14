@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Starter vehicles; amount 0 = use the general rate until the Marketing Head sets one
+         in Configuration > Vehicle Types. noupdate: edits are never overwritten. -->
+    <data noupdate="1">
+        <record id="vehicle_type_bike" model="otm.b2b.vehicle.type">
+            <field name="name">Bike</field>
+            <field name="sequence">10</field>
+        </record>
+        <record id="vehicle_type_car" model="otm.b2b.vehicle.type">
+            <field name="name">Car</field>
+            <field name="sequence">20</field>
+        </record>
+    </data>
+</odoo>

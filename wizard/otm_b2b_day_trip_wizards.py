@@ -14,6 +14,12 @@ class OtmB2bDayTripStartWizard(models.TransientModel):
     start_meter = fields.Float(string='Start Meter Reading', digits=(12, 1), required=True)
     notes = fields.Char(string='Notes')
     rate_per_km = fields.Float(string='Rate per KM', digits=(16, 2), readonly=True)
+    vehicle_type_id = fields.Many2one('otm.b2b.vehicle.type', string='Vehicle', required=True)
+
+    @api.onchange('vehicle_type_id')
+    def _onchange_vehicle_type_id(self):
+        if self.vehicle_type_id.rate_per_km:
+            self.rate_per_km = self.vehicle_type_id.rate_per_km
 
     @api.model
     def default_get(self, fields_list):
@@ -23,6 +29,8 @@ class OtmB2bDayTripStartWizard(models.TransientModel):
             [('user_id', '=', self.env.uid), ('state', '!=', 'in_progress')], order='trip_date desc, id desc', limit=1)
         if last and 'start_meter' in fields_list:
             res['start_meter'] = last.end_meter
+        if last.vehicle_type_id:
+            res['vehicle_type_id'] = last.vehicle_type_id.id
         res['rate_per_km'] = float(self.env['ir.config_parameter'].sudo().get_param(KM_RATE_PARAM, '0') or 0)
         return res
 
@@ -36,6 +44,7 @@ class OtmB2bDayTripStartWizard(models.TransientModel):
             'start_meter': self.start_meter,
             'notes': self.notes,
             'rate_per_km': self.rate_per_km,
+            'vehicle_type_id': self.vehicle_type_id.id,
         })
         return {
             'type': 'ir.actions.act_window', 'res_model': 'otm.b2b.day.trip',

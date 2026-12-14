@@ -95,6 +95,9 @@
     <menuitem id="menu_otm_b2b_travel_settings" name="Travel Settings" parent="menu_otm_b2b_configuration"
               action="action_otm_b2b_travel_settings_wizard" sequence="77"/>
 
+    <menuitem id="menu_otm_b2b_vehicle_type" name="Vehicle Types" parent="menu_otm_b2b_configuration"
+              action="action_otm_b2b_vehicle_type" sequence="78"/>
+
     <menuitem id="menu_otm_b2b_stream" name="Streams" parent="menu_otm_b2b_configuration"
               action="action_otm_b2b_stream" sequence="76"/>
 

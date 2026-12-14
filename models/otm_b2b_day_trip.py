@@ -47,6 +47,8 @@ class OtmB2bDayTrip(models.Model):
     total_km = fields.Float(string='Total KM', digits=(12, 1), compute='_compute_totals', store=True)
     visit_count = fields.Integer(string='Visits', compute='_compute_totals', store=True)
     stop_count = fields.Integer(string='Stops', compute='_compute_totals', store=True)
+    vehicle_type_id = fields.Many2one('otm.b2b.vehicle.type', string='Vehicle', tracking=True,
+                                      help='Bike / Car etc. Its amount per km is copied to the trip when it starts.')
     rate_per_km = fields.Float(
         string='Rate per KM', digits=(16, 2), tracking=True,
         default=lambda self: float(self.env['ir.config_parameter'].sudo().get_param(KM_RATE_PARAM, '0') or 0),
@@ -106,7 +108,19 @@ class OtmB2bDayTrip(models.Model):
                     '%s already has a trip in progress. Complete it before starting a new one.',
                     rec.user_id.name))
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            vt = self.env['otm.b2b.vehicle.type'].browse(vals.get('vehicle_type_id') or 0)
+            if vt and vt.rate_per_km:
+                vals['rate_per_km'] = vt.rate_per_km
+        return super().create(vals_list)
+
     def write(self, vals):
+        if vals.get('vehicle_type_id') and 'rate_per_km' not in vals:
+            vt = self.env['otm.b2b.vehicle.type'].browse(vals['vehicle_type_id'])
+            if vt.rate_per_km:
+                vals = dict(vals, rate_per_km=vt.rate_per_km)
         if vals.get('state') == 'approved' and not self.env.user.has_group(
                 'otm_b2b_marketing.group_otm_b2b_marketing_manager'):
             raise ValidationError(_('Only a Marketing Manager can approve trips.'))
