@@ -48,6 +48,9 @@
                         </group>
                     </group>
                     <notebook>
+                        <page string="Route Diagram" name="route">
+                            <field name="route_diagram" nolabel="1" readonly="1"/>
+                        </page>
                         <page string="Stops" name="stops">
                             <field name="line_ids" readonly="state != 'in_progress'">
                                 <list editable="bottom">

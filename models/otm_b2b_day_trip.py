@@ -2,6 +2,8 @@
 import math
 import uuid
 
+from markupsafe import Markup, escape
+
 from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
 
@@ -46,6 +48,7 @@ class OtmB2bDayTrip(models.Model):
     line_ids = fields.One2many('otm.b2b.day.trip.line', 'trip_id', string='Stops', copy=False)
     total_km = fields.Float(string='Total KM', digits=(12, 1), compute='_compute_totals', store=True)
     visit_count = fields.Integer(string='Visits', compute='_compute_totals', store=True)
+    route_diagram = fields.Html(string='Route Diagram', compute='_compute_route_diagram', sanitize=False)
     stop_count = fields.Integer(string='Stops', compute='_compute_totals', store=True)
     vehicle_type_id = fields.Many2one('otm.b2b.vehicle.type', string='Vehicle', tracking=True,
                                       help='Bike / Car etc. Its amount per km is copied to the trip when it starts.')
@@ -205,6 +208,63 @@ class OtmB2bDayTrip(models.Model):
                 'vehicle': t.vehicle_type_id.name or '', 'km': t.total_km, 'visits': t.visit_count,
                 'amount': t.amount, 'state': t.state} for t in trips[:12]],
         }
+
+    @api.depends('line_ids.km', 'line_ids.sequence', 'line_ids.line_type', 'line_ids.institution_id',
+                 'line_ids.location_name', 'line_ids.time', 'state', 'total_km', 'amount', 'rate_per_km',
+                 'vehicle_type_id', 'start_time', 'end_time')
+    def _compute_route_diagram(self):
+        """Day route as a diagram: Home -[km]- College -[km]- College -[km]- Home, TOTAL below."""
+        def _t(dt):
+            return fields.Datetime.context_timestamp(self, dt).strftime('%I:%M %p') if dt else ''
+        for rec in self:
+            lines = rec.line_ids.sorted(key=lambda l: (l.sequence, l.id))
+            parts = ['<div class="o_otm_route" style="display:flex;flex-wrap:wrap;align-items:flex-start;'
+                     'gap:0;padding:14px 4px;font-size:13px">']
+
+            def node(kind, title, sub=''):
+                title, sub = escape(title), escape(sub)
+                if kind == 'home':
+                    box = ('<div style="width:46px;height:46px;border:4px solid #111;background:#fff;'
+                           'display:flex;align-items:center;justify-content:center;font-size:20px">&#127968;</div>')
+                elif kind == 'end':
+                    box = ('<div style="width:0;height:0;border-left:24px solid transparent;'
+                           'border-right:24px solid transparent;border-bottom:44px solid #111;margin-top:2px"></div>')
+                else:
+                    box = ('<div style="min-width:120px;max-width:190px;padding:8px 10px;border:4px solid #111;'
+                           'background:#fff;border-radius:3px;font-weight:600;text-align:center">%s</div>' % title)
+                cap = ('<div style="margin-top:4px;text-align:center;max-width:190px;color:#444">%s%s</div>'
+                       % ('' if kind not in ('home', 'end') else '<b>%s</b><br/>' % title, sub))
+                return ('<div style="display:flex;flex-direction:column;align-items:center">%s%s</div>' % (box, cap))
+
+            def link(km, dashed=False):
+                label = '%.1f' % km if km is not None else '...'
+                return ('<div style="display:flex;flex-direction:column;align-items:center;margin:0 2px;min-width:90px">'
+                        '<div style="font-weight:700;font-size:15px;margin-bottom:2px">%s</div>'
+                        '<div style="width:90px;border-top:5px %s #111;margin-top:18px"></div></div>'
+                        % (label, 'dashed' if dashed else 'solid'))
+            parts.append(node('home', _('Home'), _t(rec.start_time)))
+            ended = False
+            for l in lines:
+                parts.append(link(l.km))
+                if l.line_type == 'home':
+                    parts.append(node('end', _('Home'), _t(l.time)))
+                    ended = True
+                else:
+                    name = l.institution_id.name or l.location_name or _('Stop')
+                    parts.append(node('stop', name, _t(l.time)))
+            if not ended:
+                parts.append(link(None, dashed=True))
+                parts.append(node('end', _('On the way'), ''))
+            parts.append('</div>')
+            veh = rec.vehicle_type_id.name or ''
+            parts.append(
+                '<div style="margin:6px 4px 0;display:inline-block;border:2px dashed #3b82f6;padding:8px 16px;'
+                'border-radius:6px"><div style="font-weight:700;letter-spacing:.04em">TOTAL TODAY</div>'
+                '<div style="font-size:26px;font-weight:800">%.1f km</div>'
+                '<div style="color:#555">%s%s</div></div>' % (
+                    rec.total_km, escape(veh),
+                    (' &middot; %s%.2f' % (rec.currency_id.symbol or '', rec.amount)) if rec.amount else ''))
+            rec.route_diagram = Markup(''.join(str(x) for x in parts))
 
     @api.model
     def _auto_close_stale(self, user=None):
