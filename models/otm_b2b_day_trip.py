@@ -213,58 +213,104 @@ class OtmB2bDayTrip(models.Model):
                  'line_ids.location_name', 'line_ids.time', 'state', 'total_km', 'amount', 'rate_per_km',
                  'vehicle_type_id', 'start_time', 'end_time')
     def _compute_route_diagram(self):
-        """Day route as a diagram: Home -[km]- College -[km]- College -[km]- Home, TOTAL below."""
+        """Colourful day-route diagram: Home -> stops -> Home with KM on every leg."""
+        palette = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316']
+
         def _t(dt):
             return fields.Datetime.context_timestamp(self, dt).strftime('%I:%M %p') if dt else ''
+
+        def _dur(a, b):
+            if not a or not b or b < a:
+                return '-'
+            m = int((b - a).total_seconds() // 60)
+            return '%dh %02dm' % (m // 60, m % 60)
+
+        def tile(label, value, color):
+            return ('<div style="flex:1 1 150px;min-width:140px;background:#fff;border-radius:12px;padding:10px 14px;'
+                    'border-left:5px solid %s;box-shadow:0 1px 4px rgba(0,0,0,.08)">'
+                    '<div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b7280">%s</div>'
+                    '<div style="font-size:22px;font-weight:800;color:#111827;line-height:1.25">%s</div></div>'
+                    % (color, escape(label), escape(value)))
+
+        def link(km, color, dashed=False):
+            label = ('%.1f km' % km) if km is not None else '...'
+            line = ('border-top:4px dashed %s' if dashed else
+                    'height:5px;border-radius:4px;background:linear-gradient(90deg,%s,#94a3b8)') % color
+            return ('<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;'
+                    'min-width:110px;padding:0 4px;margin-top:-34px">'
+                    '<span style="background:%s;color:#fff;font-weight:700;font-size:12px;padding:2px 10px;'
+                    'border-radius:20px;margin-bottom:6px;white-space:nowrap">%s</span>'
+                    '<div style="position:relative;width:100%%;%s">'
+                    '<span style="position:absolute;right:-4px;top:-8px;color:#64748b;font-size:16px;line-height:1">&#9654;</span>'
+                    '</div></div>' % (color, label, line))
+
+        def circle(bg, icon, size=58):
+            return ('<div style="width:%dpx;height:%dpx;border-radius:50%%;background:%s;color:#fff;display:flex;'
+                    'align-items:center;justify-content:center;font-size:26px;box-shadow:0 4px 10px rgba(0,0,0,.25);'
+                    'border:3px solid #fff">%s</div>' % (size, size, bg, icon))
+
+        def home_node(kind, time_txt):
+            if kind == 'start':
+                bg, icon, cap = 'linear-gradient(135deg,#22c55e,#15803d)', '&#127968;', _('START')
+            else:
+                bg, icon, cap = 'linear-gradient(135deg,#f43f5e,#be123c)', '&#127937;', _('END')
+            return ('<div style="display:flex;flex-direction:column;align-items:center;min-width:90px">%s'
+                    '<div style="margin-top:6px;font-weight:800;font-size:12px;letter-spacing:.08em;color:#111827">%s</div>'
+                    '<div style="font-size:12px;color:#6b7280">%s</div></div>'
+                    % (circle(bg, icon), cap, escape(time_txt)))
+
+        def stop_node(i, name, time_txt, color):
+            return ('<div style="display:flex;flex-direction:column;align-items:center;max-width:210px">'
+                    '<div style="position:relative;background:#fff;border-radius:14px;padding:16px 14px 10px;'
+                    'border-top:6px solid %(c)s;box-shadow:0 4px 12px rgba(0,0,0,.12);min-width:150px;text-align:center">'
+                    '<div style="position:absolute;top:-17px;left:50%%;margin-left:-15px;width:30px;height:30px;'
+                    'border-radius:50%%;background:%(c)s;color:#fff;font-weight:800;line-height:30px;'
+                    'box-shadow:0 2px 6px rgba(0,0,0,.25)">%(i)s</div>'
+                    '<div style="font-weight:700;color:#111827;font-size:13px;line-height:1.3">%(n)s</div>'
+                    '<div style="margin-top:6px;display:inline-block;background:%(c)s22;color:%(c)s;'
+                    'border-radius:10px;padding:1px 10px;font-size:12px;font-weight:700">&#128337; %(t)s</div>'
+                    '</div></div>' % {'c': color, 'i': i, 'n': escape(name), 't': escape(time_txt)})
+
         for rec in self:
             lines = rec.line_ids.sorted(key=lambda l: (l.sequence, l.id))
-            parts = ['<div class="o_otm_route" style="display:flex;flex-wrap:wrap;align-items:flex-start;'
-                     'gap:0;padding:14px 4px;font-size:13px">']
-
-            def node(kind, title, sub=''):
-                title, sub = escape(title), escape(sub)
-                if kind == 'home':
-                    box = ('<div style="width:46px;height:46px;border:4px solid #111;background:#fff;'
-                           'display:flex;align-items:center;justify-content:center;font-size:20px">&#127968;</div>')
-                elif kind == 'end':
-                    box = ('<div style="width:0;height:0;border-left:24px solid transparent;'
-                           'border-right:24px solid transparent;border-bottom:44px solid #111;margin-top:2px"></div>')
-                else:
-                    box = ('<div style="min-width:120px;max-width:190px;padding:8px 10px;border:4px solid #111;'
-                           'background:#fff;border-radius:3px;font-weight:600;text-align:center">%s</div>' % title)
-                cap = ('<div style="margin-top:4px;text-align:center;max-width:190px;color:#444">%s%s</div>'
-                       % ('' if kind not in ('home', 'end') else '<b>%s</b><br/>' % title, sub))
-                return ('<div style="display:flex;flex-direction:column;align-items:center">%s%s</div>' % (box, cap))
-
-            def link(km, dashed=False):
-                label = '%.1f' % km if km is not None else '...'
-                return ('<div style="display:flex;flex-direction:column;align-items:center;margin:0 2px;min-width:90px">'
-                        '<div style="font-weight:700;font-size:15px;margin-bottom:2px">%s</div>'
-                        '<div style="width:90px;border-top:5px %s #111;margin-top:18px"></div></div>'
-                        % (label, 'dashed' if dashed else 'solid'))
-            parts.append(node('home', _('Home'), _t(rec.start_time)))
+            last_time = lines[-1:].time if lines else False
+            end_dt = rec.end_time or last_time
+            veh = rec.vehicle_type_id.name or '-'
+            amt = '%s%.2f' % (rec.currency_id.symbol or '', rec.amount)
+            parts = ['<div style="background:linear-gradient(135deg,#f8fafc,#eef2ff);border-radius:16px;padding:18px">']
+            parts.append('<div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:22px">')
+            parts.append(tile(_('Total distance'), '%.1f km' % rec.total_km, '#6366f1'))
+            parts.append(tile(_('Visits'), str(rec.visit_count), '#10b981'))
+            parts.append(tile(_('Vehicle'), veh, '#0ea5e9'))
+            parts.append(tile(_('Travel amount'), amt, '#f59e0b'))
+            parts.append(tile(_('Day duration'), _dur(rec.start_time, end_dt), '#ec4899'))
+            parts.append('</div>')
+            parts.append('<div style="display:flex;flex-wrap:wrap;align-items:center;row-gap:34px;padding:26px 4px 10px">')
+            parts.append(home_node('start', _t(rec.start_time)))
+            n = 0
             ended = False
             for l in lines:
-                parts.append(link(l.km))
+                col = palette[n % len(palette)]
+                parts.append(link(l.km, col))
                 if l.line_type == 'home':
-                    parts.append(node('end', _('Home'), _t(l.time)))
+                    parts.append(home_node('end', _t(l.time)))
                     ended = True
                 else:
-                    name = l.institution_id.name or l.location_name or _('Stop')
-                    parts.append(node('stop', name, _t(l.time)))
+                    n += 1
+                    parts.append(stop_node(n, l.institution_id.name or l.location_name or _('Stop'), _t(l.time), col))
             if not ended:
-                parts.append(link(None, dashed=True))
-                parts.append(node('end', _('On the way'), ''))
+                parts.append(link(None, '#94a3b8', dashed=True))
+                parts.append('<div style="display:flex;flex-direction:column;align-items:center;min-width:90px">%s'
+                             '<div style="margin-top:6px;font-weight:700;font-size:12px;color:#6b7280">%s</div></div>'
+                             % (circle('linear-gradient(135deg,#94a3b8,#64748b)', '&#8987;'), escape(_('On the way'))))
             parts.append('</div>')
-            veh = rec.vehicle_type_id.name or ''
-            parts.append(
-                '<div style="margin:6px 4px 0;display:inline-block;border:2px dashed #3b82f6;padding:8px 16px;'
-                'border-radius:6px"><div style="font-weight:700;letter-spacing:.04em">TOTAL TODAY</div>'
-                '<div style="font-size:26px;font-weight:800">%.1f km</div>'
-                '<div style="color:#555">%s%s</div></div>' % (
-                    rec.total_km, escape(veh),
-                    (' &middot; %s%.2f' % (rec.currency_id.symbol or '', rec.amount)) if rec.amount else ''))
-            rec.route_diagram = Markup(''.join(str(x) for x in parts))
+            parts.append('<div style="margin-top:14px;text-align:right"><span style="display:inline-block;'
+                         'background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border-radius:12px;'
+                         'padding:10px 22px"><span style="font-size:11px;letter-spacing:.1em">TOTAL TODAY</span>'
+                         '<span style="font-size:26px;font-weight:800;margin-left:12px">%.1f km</span></span></div>'
+                         % rec.total_km)
+            parts.append('</div>')
+            rec.route_diagram = Markup(''.join(parts))
 
     @api.model
     def _auto_close_stale(self, user=None):
