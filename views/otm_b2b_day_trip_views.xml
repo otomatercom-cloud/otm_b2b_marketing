@@ -160,6 +160,10 @@
                         domain="[('trip_date', '=', context_today().strftime('%Y-%m-%d'))]"/>
                 <filter string="This Month" name="filter_this_month"
                         domain="[('trip_date', '&gt;=', context_today().strftime('%Y-%m-01'))]"/>
+                <filter string="This Week" name="filter_this_week"
+                        domain="[('trip_date', '&gt;=', (context_today() - relativedelta(days=context_today().weekday())).strftime('%Y-%m-%d'))]"/>
+                <filter string="Last Month" name="filter_last_month"
+                        domain="[('trip_date', '&gt;=', (context_today() - relativedelta(months=1)).strftime('%Y-%m-01')), ('trip_date', '&lt;', context_today().strftime('%Y-%m-01'))]"/>
                 <filter string="My Trips" name="filter_mine" domain="[('user_id', '=', uid)]"/>
                 <separator/>
                 <filter string="On Trip" name="filter_in_progress" domain="[('state', '=', 'in_progress')]"/>
@@ -169,6 +173,7 @@
                     <filter string="Executive" name="groupby_user" context="{'group_by': 'user_id'}"/>
                     <filter string="Vehicle" name="groupby_vehicle" context="{'group_by': 'vehicle_type_id'}"/>
                     <filter string="Date" name="groupby_date" context="{'group_by': 'trip_date:day'}"/>
+                    <filter string="Week" name="groupby_week" context="{'group_by': 'trip_date:week'}"/>
                     <filter string="Month" name="groupby_month" context="{'group_by': 'trip_date:month'}"/>
                     <filter string="Status" name="groupby_state" context="{'group_by': 'state'}"/>
                 </group>
@@ -176,10 +181,30 @@
         </field>
     </record>
 
+    <record id="view_otm_b2b_day_trip_graph" model="ir.ui.view">
+        <field name="name">otm.b2b.day.trip.graph</field>
+        <field name="model">otm.b2b.day.trip</field>
+        <field name="arch" type="xml">
+            <graph string="KM per Executive" type="bar">
+                <field name="user_id"/>
+                <field name="total_km" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="action_otm_b2b_km_dashboard" model="ir.actions.act_window">
+        <field name="name">KM Dashboard</field>
+        <field name="res_model">otm.b2b.day.trip</field>
+        <field name="view_mode">graph,pivot,list</field>
+        <field name="search_view_id" ref="view_otm_b2b_day_trip_search"/>
+        <field name="context">{'search_default_filter_this_month': 1}</field>
+        <field name="help">KM and travel amount per executive. Use the filters (Today / This Week / This Month / Last Month) and Group By (Date / Week / Month) for daily, weekly and monthly views.</field>
+    </record>
+
     <record id="action_otm_b2b_day_trip" model="ir.actions.act_window">
         <field name="name">Day Trips (KM)</field>
         <field name="res_model">otm.b2b.day.trip</field>
-        <field name="view_mode">list,form,pivot</field>
+        <field name="view_mode">list,form,pivot,graph</field>
         <field name="context">{'allow_rate_edit': True}</field>
         <field name="help">Press "Start Day Trip" from the menu when you leave home, add each stop with its meter reading, and finish when you reach home.</field>
     </record>
