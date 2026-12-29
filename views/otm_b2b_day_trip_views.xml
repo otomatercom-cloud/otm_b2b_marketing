@@ -340,4 +340,23 @@
         <field name="view_mode">list</field>
     </record>
 
+    <record id="action_server_otm_b2b_trip_approve" model="ir.actions.server">
+        <field name="name">Approve selected trips</field>
+        <field name="model_id" ref="model_otm_b2b_day_trip"/>
+        <field name="binding_model_id" ref="model_otm_b2b_day_trip"/>
+        <field name="binding_view_types">list</field>
+        <field name="group_ids" eval="[(4, ref('otm_b2b_marketing.group_otm_b2b_marketing_manager'))]"/>
+        <field name="state">code</field>
+        <field name="code">records.filtered(lambda r: r.state == 'completed').action_approve()</field>
+    </record>
+
+    <record id="cron_otm_b2b_trip_auto_close" model="ir.cron">
+        <field name="name">B2B: auto-close unfinished day trips</field>
+        <field name="model_id" ref="model_otm_b2b_day_trip"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_auto_close_stale()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active" eval="True"/>
+    </record>
 </odoo>

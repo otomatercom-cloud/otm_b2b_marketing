@@ -206,6 +206,29 @@ class OtmB2bDayTrip(models.Model):
                 'amount': t.amount, 'state': t.state} for t in trips[:12]],
         }
 
+    @api.model
+    def _auto_close_stale(self, user=None):
+        """A trip left 'On Trip' from an earlier date must never swallow
+        today's visits. Close it (keeping the KM recorded so far) so a
+        Manager can verify/approve it; empty ones are simply removed."""
+        today = fields.Date.context_today(self)
+        dom = [('state', '=', 'in_progress'), ('trip_date', '<', today)]
+        if user:
+            dom.append(('user_id', '=', user.id))
+        for trip in self.sudo().search(dom):
+            if not trip.line_ids and not trip.log_ids:
+                trip.unlink()
+                continue
+            last = trip.line_ids.sorted(key=lambda l: (l.sequence, l.id))[-1:]
+            trip.write({'state': 'completed',
+                        'end_time': (last.time if last else False) or trip.create_date or fields.Datetime.now()})
+            trip.message_post(body=_('Auto-closed: the day was not concluded in the app. '
+                                     'KM recorded so far is kept - please verify before approving.'))
+
+    @api.model
+    def _cron_auto_close_stale(self):
+        self._auto_close_stale()
+
     @api.constrains('user_id', 'state')
     def _check_single_open_trip(self):
         for rec in self.filtered(lambda r: r.state == 'in_progress'):
@@ -270,6 +293,8 @@ class OtmB2bDayTrip(models.Model):
         self.ensure_one()
         last = self.end_meter or self.start_meter
         if mode == 'meter':
+            if not self.start_meter:
+                return _('This day has no start meter reading, so please enter the KM travelled instead.')
             if meter is None or not math.isfinite(meter):
                 return _('Enter the meter reading.')
             if meter < last:
