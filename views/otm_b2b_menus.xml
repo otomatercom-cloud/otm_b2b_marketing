@@ -28,7 +28,11 @@
               action="action_otm_b2b_day_trip" sequence="44"/>
 
     <menuitem id="menu_otm_b2b_km_dashboard" name="KM Dashboard" parent="menu_otm_b2b_marketing_root"
-              action="action_otm_b2b_km_dashboard" sequence="43"
+              action="action_otm_b2b_km_dashboard_owl" sequence="43"
+              groups="otm_b2b_marketing.group_otm_b2b_marketing_manager"/>
+
+    <menuitem id="menu_otm_b2b_km_analysis" name="KM Analysis (Pivot)" parent="menu_otm_b2b_marketing_root"
+              action="action_otm_b2b_km_dashboard" sequence="46"
               groups="otm_b2b_marketing.group_otm_b2b_marketing_manager"/>
 
     <menuitem id="menu_otm_b2b_lead" name="Leads Collected" parent="menu_otm_b2b_marketing_root"

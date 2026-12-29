@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+<t t-name="otm_b2b_marketing.KmDashboard">
+  <div class="o_km_dash">
+    <t t-if="state.loading and !state.data">
+      <div class="km_loading">Loading KM dashboard...</div>
+    </t>
+    <t t-elif="state.data">
+      <t t-set="d" t-value="state.data"/>
+      <!-- header -->
+      <div class="km_hero">
+        <div>
+          <h2>Travel &amp; KM Dashboard</h2>
+          <div class="km_sub">
+            <t t-esc="d.date_from"/> → <t t-esc="d.date_to"/>
+            <span t-if="state.userId" class="km_chip">
+              <t t-esc="state.userName"/> <a href="#" t-on-click.prevent="clearUser">✕</a>
+            </span>
+          </div>
+        </div>
+        <div class="km_controls">
+          <div class="km_seg">
+            <t t-foreach="periods" t-as="p" t-key="p.key">
+              <button t-attf-class="km_seg_btn #{state.period === p.key ? 'active' : ''}"
+                      t-on-click="() => this.setPeriod(p.key)"><t t-esc="p.label"/></button>
+            </t>
+          </div>
+          <div t-if="state.period === 'custom'" class="km_custom">
+            <input type="date" t-model="state.dateFrom"/>
+            <input type="date" t-model="state.dateTo"/>
+            <button class="km_apply" t-on-click="applyCustom">Apply</button>
+          </div>
+          <button class="km_refresh" t-on-click="() => this.load()" title="Refresh">⟳</button>
+        </div>
+      </div>
+
+      <!-- KPI cards -->
+      <div class="km_kpis">
+        <div class="km_card" t-on-click="() => this.openTrips()">
+          <div class="km_lbl">Total KM</div>
+          <div class="km_val"><t t-esc="num(d.kpi.km)"/></div>
+          <div t-attf-class="km_delta #{deltaClass(d.kpi.km_delta)}"><t t-esc="deltaText(d.kpi.km_delta)"/></div>
+        </div>
+        <div class="km_card" t-on-click="() => this.openTrips()">
+          <div class="km_lbl">Travel Amount</div>
+          <div class="km_val"><t t-esc="money(d.kpi.amount)"/></div>
+          <div t-attf-class="km_delta #{deltaClass(d.kpi.amount_delta)}"><t t-esc="deltaText(d.kpi.amount_delta)"/></div>
+        </div>
+        <div class="km_card" t-on-click="() => this.openTrips()">
+          <div class="km_lbl">Day Trips</div>
+          <div class="km_val"><t t-esc="d.kpi.trips"/></div>
+          <div t-attf-class="km_delta #{deltaClass(d.kpi.trips_delta)}"><t t-esc="deltaText(d.kpi.trips_delta)"/></div>
+        </div>
+        <div class="km_card" t-on-click="() => this.openTrips()">
+          <div class="km_lbl">College Visits</div>
+          <div class="km_val"><t t-esc="d.kpi.visits"/></div>
+          <div t-attf-class="km_delta #{deltaClass(d.kpi.visits_delta)}"><t t-esc="deltaText(d.kpi.visits_delta)"/></div>
+        </div>
+        <div class="km_card">
+          <div class="km_lbl">Avg KM / Trip</div>
+          <div class="km_val"><t t-esc="num(d.kpi.avg_km_trip)"/></div>
+          <div class="km_delta text-muted"><t t-esc="d.kpi.executives"/> executive(s) travelled</div>
+        </div>
+        <div class="km_card km_warn" t-on-click="() => this.openTrips([['state', '=', 'completed']])">
+          <div class="km_lbl">Awaiting Approval</div>
+          <div class="km_val"><t t-esc="d.kpi.to_approve"/></div>
+          <div class="km_delta text-muted"><t t-esc="d.kpi.ongoing"/> still on trip</div>
+        </div>
+      </div>
+
+      <div class="km_row">
+        <!-- daily chart -->
+        <div class="km_panel km_grow">
+          <div class="km_ph">KM <t t-esc="d.series.length &lt;= 62 ? 'per day' : 'per month'"/></div>
+          <div t-if="!d.series.length" class="km_empty">No trips in this period.</div>
+          <div t-else="" class="km_bars">
+            <t t-foreach="d.series" t-as="s" t-key="s_index">
+              <div class="km_bar_col" t-att-title="s.label + ': ' + num(s.km) + ' km'">
+                <div class="km_bar_val" t-if="s.km"><t t-esc="num(s.km)"/></div>
+                <div class="km_bar" t-attf-style="height:#{barHeight(s.km)}%"/>
+                <div class="km_bar_lbl"><t t-if="s_index % showEvery === 0"><t t-esc="s.label"/></t></div>
+              </div>
+            </t>
+          </div>
+        </div>
+        <!-- vehicle donut -->
+        <div class="km_panel km_side">
+          <div class="km_ph">By Vehicle</div>
+          <div t-if="!d.vehicles.length" class="km_empty">No data.</div>
+          <t t-else="">
+            <div class="km_donut" t-att-style="donutStyle"><div class="km_donut_hole"><t t-esc="num(d.kpi.km)"/><small>km</small></div></div>
+            <t t-foreach="d.vehicles" t-as="v" t-key="v.name">
+              <div class="km_leg">
+                <span class="km_dot" t-attf-style="background:#{color(v_index)}"/>
+                <span class="km_leg_name"><t t-esc="v.name"/></span>
+                <span><t t-esc="num(v.km)"/> km · <t t-esc="money(v.amount)"/></span>
+              </div>
+            </t>
+          </t>
+          <div class="km_wallet" t-on-click="openWallet">
+            <div class="km_lbl">Wallet balance due to staff</div>
+            <div class="km_val_sm"><t t-esc="money(d.kpi.wallet_due)"/></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="km_row">
+        <!-- leaderboard -->
+        <div class="km_panel km_grow">
+          <div class="km_ph">KM by Staff <small t-if="d.is_manager">(click a name to drill down)</small></div>
+          <div t-if="!d.executives.length" class="km_empty">No trips in this period.</div>
+          <table t-else="" class="km_table">
+            <thead><tr><th>#</th><th>Executive</th><th class="km_w">KM</th><th>Days</th><th>Avg/day</th><th>Visits</th><th>Amount</th></tr></thead>
+            <tbody>
+              <t t-foreach="d.executives" t-as="e" t-key="e.id">
+                <tr t-on-click="() => this.pickUser(e)" class="km_clickable">
+                  <td><span t-attf-class="km_rank km_rank#{e_index &lt; 3 ? e_index + 1 : 0}"><t t-esc="e_index + 1"/></span></td>
+                  <td class="km_name"><t t-esc="e.name"/></td>
+                  <td class="km_w">
+                    <div class="km_hbar"><div class="km_hfill" t-attf-style="width:#{execWidth(e.km)}%"/></div>
+                    <b><t t-esc="num(e.km)"/></b>
+                  </td>
+                  <td><t t-esc="e.days"/></td>
+                  <td><t t-esc="num(e.avg_km_day)"/></td>
+                  <td><t t-esc="e.visits"/></td>
+                  <td><t t-esc="money(e.amount)"/></td>
+                </tr>
+              </t>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="km_row">
+        <div class="km_panel km_grow">
+          <div class="km_ph">Recent Trips</div>
+          <div t-if="!d.recent.length" class="km_empty">No trips in this period.</div>
+          <table t-else="" class="km_table">
+            <thead><tr><th>Date</th><th>Executive</th><th>Vehicle</th><th>Visits</th><th>KM</th><th>Amount</th><th>Status</th></tr></thead>
+            <tbody>
+              <t t-foreach="d.recent" t-as="t" t-key="t.id">
+                <tr class="km_clickable" t-on-click="() => this.openTrip(t.id)">
+                  <td><t t-esc="t.date"/></td>
+                  <td class="km_name"><t t-esc="t.user"/></td>
+                  <td><t t-esc="t.vehicle"/></td>
+                  <td><t t-esc="t.visits"/></td>
+                  <td><b><t t-esc="num(t.km)"/></b></td>
+                  <td><t t-esc="money(t.amount)"/></td>
+                  <td><span t-attf-class="km_state km_state_#{t.state}"><t t-esc="stateLabel(t.state)"/></span></td>
+                </tr>
+              </t>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </t>
+  </div>
+</t>
+</templates>

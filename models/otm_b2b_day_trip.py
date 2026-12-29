@@ -98,6 +98,114 @@ class OtmB2bDayTrip(models.Model):
             rec.stop_count = len(lines)
             rec.amount = rec.total_km * rec.rate_per_km
 
+    @api.model
+    def get_km_dashboard(self, period='month', date_from=False, date_to=False, user_id=False):
+        """Data for the OWL KM dashboard. ORM + record rules scope it: an
+        executive only ever sees their own trips, managers see everyone."""
+        from datetime import timedelta
+        today = fields.Date.context_today(self)
+        if period == 'today':
+            d_from = d_to = today
+        elif period == 'week':
+            d_from, d_to = today - timedelta(days=today.weekday()), today
+        elif period == 'last_month':
+            d_to = today.replace(day=1) - timedelta(days=1)
+            d_from = d_to.replace(day=1)
+        elif period == 'custom' and date_from and date_to:
+            d_from, d_to = fields.Date.to_date(date_from), fields.Date.to_date(date_to)
+        else:
+            period = 'month'
+            d_from, d_to = today.replace(day=1), today
+        if d_to < d_from:
+            d_from, d_to = d_to, d_from
+        span = (d_to - d_from).days + 1
+        p_to = d_from - timedelta(days=1)
+        p_from = p_to - timedelta(days=span - 1)
+
+        def _dom(a, b):
+            dom = [('trip_date', '>=', a), ('trip_date', '<=', b)]
+            if user_id:
+                dom.append(('user_id', '=', int(user_id)))
+            return dom
+
+        trips = self.search(_dom(d_from, d_to), order='trip_date desc, id desc')
+        prev = self.search(_dom(p_from, p_to))
+
+        def _tot(recs):
+            return {'km': sum(recs.mapped('total_km')), 'amount': sum(recs.mapped('amount')),
+                    'trips': len(recs), 'visits': sum(recs.mapped('visit_count'))}
+        cur, old = _tot(trips), _tot(prev)
+
+        def _delta(a, b):
+            return round((a - b) * 100.0 / b, 1) if b else None
+        by_user = {}
+        for t in trips:
+            r = by_user.setdefault(t.user_id.id, {
+                'id': t.user_id.id, 'name': t.user_id.name, 'km': 0.0, 'amount': 0.0,
+                'trips': 0, 'visits': 0, 'days': set()})
+            r['km'] += t.total_km
+            r['amount'] += t.amount
+            r['trips'] += 1
+            r['visits'] += t.visit_count
+            r['days'].add(t.trip_date)
+        execs = sorted(by_user.values(), key=lambda r: -r['km'])
+        for r in execs:
+            r['days'] = len(r['days'])
+            r['km'] = round(r['km'], 1)
+            r['amount'] = round(r['amount'], 2)
+            r['avg_km_day'] = round(r['km'] / r['days'], 1) if r['days'] else 0
+        # daily (or monthly when the range is long) series
+        series = {}
+        if span <= 62:
+            d = d_from
+            while d <= d_to:
+                series[d.strftime('%d %b')] = 0.0
+                d += timedelta(days=1)
+            for t in trips:
+                series[t.trip_date.strftime('%d %b')] = series.get(t.trip_date.strftime('%d %b'), 0.0) + t.total_km
+        else:
+            for t in reversed(list(trips)):
+                k = t.trip_date.strftime('%b %Y')
+                series[k] = series.get(k, 0.0) + t.total_km
+        vehicles = {}
+        for t in trips:
+            k = t.vehicle_type_id.name or 'Not set'
+            v = vehicles.setdefault(k, {'name': k, 'km': 0.0, 'amount': 0.0, 'trips': 0})
+            v['km'] += t.total_km
+            v['amount'] += t.amount
+            v['trips'] += 1
+        wallet_due = 0.0
+        try:
+            rows = self.env['otm.b2b.km.wallet.txn']._read_group(
+                [], [], ['signed_amount:sum'])
+            wallet_due = rows[0][0] or 0.0
+        except Exception:
+            wallet_due = 0.0
+        cur_ = self.env.company.currency_id
+        return {
+            'period': period, 'date_from': fields.Date.to_string(d_from),
+            'date_to': fields.Date.to_string(d_to), 'user_id': int(user_id) if user_id else False,
+            'currency': cur_.symbol or '', 'is_manager': self.env.user.has_group(
+                'otm_b2b_marketing.group_otm_b2b_marketing_manager'),
+            'kpi': {
+                'km': round(cur['km'], 1), 'amount': round(cur['amount'], 2), 'trips': cur['trips'],
+                'visits': cur['visits'], 'executives': len(execs),
+                'avg_km_trip': round(cur['km'] / cur['trips'], 1) if cur['trips'] else 0,
+                'km_delta': _delta(cur['km'], old['km']), 'amount_delta': _delta(cur['amount'], old['amount']),
+                'trips_delta': _delta(cur['trips'], old['trips']), 'visits_delta': _delta(cur['visits'], old['visits']),
+                'ongoing': len(trips.filtered(lambda t: t.state == 'in_progress')),
+                'to_approve': len(trips.filtered(lambda t: t.state == 'completed')),
+                'wallet_due': round(wallet_due, 2),
+            },
+            'executives': execs,
+            'series': [{'label': k, 'km': round(v, 1)} for k, v in series.items()],
+            'vehicles': [dict(v, km=round(v['km'], 1), amount=round(v['amount'], 2)) for v in vehicles.values()],
+            'recent': [{
+                'id': t.id, 'date': fields.Date.to_string(t.trip_date), 'user': t.user_id.name,
+                'vehicle': t.vehicle_type_id.name or '', 'km': t.total_km, 'visits': t.visit_count,
+                'amount': t.amount, 'state': t.state} for t in trips[:12]],
+        }
+
     @api.constrains('user_id', 'state')
     def _check_single_open_trip(self):
         for rec in self.filtered(lambda r: r.state == 'in_progress'):
