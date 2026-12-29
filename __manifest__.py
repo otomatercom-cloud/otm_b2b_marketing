@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'B2B Marketing - Logic School Of Management',
-    'version': '19.0.1.0.6',
+    'version': '19.0.1.0.7',
     'category': 'Marketing',
     'summary': 'B2B institutional marketing, visit tracking and lead management for '
                'educational institutions',
@@ -76,6 +76,7 @@ Features
         'views/otm_b2b_portal_templates.xml',
         'views/otm_b2b_res_users_views.xml',
         'views/otm_b2b_day_trip_views.xml',
+        'views/otm_b2b_km_wallet_views.xml',
         # reports (QWeb)
         'report/otm_b2b_visit_report_templates.xml',
         'report/otm_b2b_mou_report_templates.xml',

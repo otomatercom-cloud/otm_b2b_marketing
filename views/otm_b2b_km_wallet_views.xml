@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_otm_b2b_km_wallet_payout" model="ir.actions.act_window">
+        <field name="name">Record Payout</field>
+        <field name="res_model">otm.b2b.km.wallet.payout.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <record id="view_otm_b2b_km_wallet_txn_list" model="ir.ui.view">
+        <field name="name">otm.b2b.km.wallet.txn.list</field>
+        <field name="model">otm.b2b.km.wallet.txn</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0"
+                  decoration-success="txn_type == 'credit' and not reversed"
+                  decoration-danger="txn_type in ('payout', 'reversal')"
+                  decoration-muted="reversed">
+                <header>
+                    <button name="%(action_otm_b2b_km_wallet_payout)d" type="action" string="Record Payout"
+                            display="always" groups="otm_b2b_marketing.group_otm_b2b_marketing_manager"/>
+                </header>
+                <field name="date"/>
+                <field name="user_id"/>
+                <field name="txn_type" widget="badge"/>
+                <field name="trip_id"/>
+                <field name="note"/>
+                <field name="reference" optional="show"/>
+                <field name="signed_amount" sum="Balance"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="reversed" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_otm_b2b_km_wallet_txn_search" model="ir.ui.view">
+        <field name="name">otm.b2b.km.wallet.txn.search</field>
+        <field name="model">otm.b2b.km.wallet.txn</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="user_id"/>
+                <field name="reference"/>
+                <filter string="Credits" name="f_credit" domain="[('txn_type', '=', 'credit')]"/>
+                <filter string="Payouts" name="f_payout" domain="[('txn_type', '=', 'payout')]"/>
+                <group>
+                    <filter string="Executive (balance)" name="g_user" context="{'group_by': 'user_id'}"/>
+                    <filter string="Type" name="g_type" context="{'group_by': 'txn_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_otm_b2b_km_wallet_txn" model="ir.actions.act_window">
+        <field name="name">KM Wallet</field>
+        <field name="res_model">otm.b2b.km.wallet.txn</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_g_user': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No wallet entries yet</p>
+            <p>Approving a Day Trip credits the executive's wallet. Record a payout when you pay it.</p>
+        </field>
+    </record>
+
+    <record id="view_otm_b2b_km_wallet_payout_form" model="ir.ui.view">
+        <field name="name">otm.b2b.km.wallet.payout.wizard.form</field>
+        <field name="model">otm.b2b.km.wallet.payout.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Record Payout">
+                <group>
+                    <field name="user_id" options="{'no_create': True}"/>
+                    <field name="balance"/>
+                    <field name="amount"/>
+                    <field name="reference"/>
+                    <field name="note"/>
+                    <field name="currency_id" invisible="1"/>
+                </group>
+                <footer>
+                    <button name="action_pay" type="object" string="Record Payout" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <menuitem id="menu_otm_b2b_km_wallet" name="KM Wallet" parent="menu_otm_b2b_marketing_root"
+              action="action_otm_b2b_km_wallet_txn" sequence="45"/>
+</odoo>

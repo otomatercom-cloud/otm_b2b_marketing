@@ -62,3 +62,5 @@ access_otm_b2b_day_trip_log_exec,otm.b2b.day.trip.log.exec,model_otm_b2b_day_tri
 access_otm_b2b_day_trip_log_manager,otm.b2b.day.trip.log.manager,model_otm_b2b_day_trip_log,group_otm_b2b_marketing_manager,1,0,0,0
 access_otm_b2b_vehicle_type_exec,otm.b2b.vehicle.type.exec,model_otm_b2b_vehicle_type,group_otm_b2b_marketing_executive,1,0,0,0
 access_otm_b2b_vehicle_type_head,otm.b2b.vehicle.type.head,model_otm_b2b_vehicle_type,group_otm_b2b_marketing_head,1,1,1,1
+access_otm_b2b_km_wallet_txn_exec,otm.b2b.km.wallet.txn.exec,model_otm_b2b_km_wallet_txn,group_otm_b2b_marketing_executive,1,0,0,0
+access_otm_b2b_km_wallet_payout_manager,otm.b2b.km.wallet.payout.wizard,model_otm_b2b_km_wallet_payout_wizard,group_otm_b2b_marketing_manager,1,1,1,1
